@@ -1,20 +1,23 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-import ReactQuill from "react-quill";
-import "react-quill/dist/quill.snow.css";
 import { api } from "../lib/api";
 import { Spinner } from "../components/Spinner";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { useNotification } from "../contexts/NotificationContext";
+import { RichTextEditor } from "../components/RichTextEditor";
+import { Skeleton } from "../components/Skeleton";
+import { EmptyState } from "../components/EmptyState";
 
 const schema = z.object({
   title: z.string().min(2),
   status: z.enum(["draft", "published"]),
   excerpt: z.string().optional()
 });
+
+const DRAFT_KEY_PREFIX = "cms_post_draft_";
 
 export function PostEditorPage() {
   const { id } = useParams();
@@ -26,6 +29,10 @@ export function PostEditorPage() {
   const [loading, setLoading] = useState(isEdit);
   const [error, setError] = useState("");
   const [previewMode, setPreviewMode] = useState(false);
+  const [categories, setCategories] = useState([]);
+  const [selectedCategories, setSelectedCategories] = useState([]);
+  const [tags, setTags] = useState([]);
+  const [draftSavedAt, setDraftSavedAt] = useState(null);
 
   const {
     register,
@@ -37,17 +44,39 @@ export function PostEditorPage() {
     defaultValues: { status: "draft" }
   });
 
+  const draftKey = useMemo(() => `${DRAFT_KEY_PREFIX}${isEdit ? id : "new"}`, [id, isEdit]);
+
+  // Load categories and existing post (or draft) on mount
   useEffect(() => {
-    if (!isEdit) return;
     let mounted = true;
-    const load = async () => {
+    const loadInitial = async () => {
       try {
-        const res = await api.get(`/posts/${id}`);
+        const [catRes] = await Promise.all([api.get("/categories")]);
         if (!mounted) return;
-        setValue("title", res.data.title);
-        setValue("status", res.data.status);
-        setValue("excerpt", res.data.excerpt || "");
-        setContent(res.data.content || "");
+        setCategories(catRes.data || []);
+
+        const draftRaw = localStorage.getItem(draftKey);
+        if (draftRaw) {
+          const draft = JSON.parse(draftRaw);
+          setValue("title", draft.title || "");
+          setValue("status", draft.status || "draft");
+          setValue("excerpt", draft.excerpt || "");
+          setContent(draft.content || "");
+          setSelectedCategories(draft.categories || []);
+          setTags(draft.tags || []);
+          setDraftSavedAt(draft.savedAt || null);
+        }
+
+        if (isEdit) {
+          const res = await api.get(`/posts/${id}`);
+          if (!mounted) return;
+          setValue("title", res.data.title);
+          setValue("status", res.data.status);
+          setValue("excerpt", res.data.excerpt || "");
+          setContent(res.data.content || "");
+          setSelectedCategories((res.data.categories || []).map((c) => c._id));
+          setTags(res.data.tags || []);
+        }
       } catch (e) {
         if (!mounted) return;
         setError(e?.response?.data?.message || "Failed to load post");
@@ -55,11 +84,50 @@ export function PostEditorPage() {
         if (mounted) setLoading(false);
       }
     };
-    load();
+    loadInitial();
     return () => {
       mounted = false;
     };
-  }, [id, isEdit, setValue]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, isEdit, draftKey]);
+
+  // Draft autosave to localStorage (debounced)
+  useEffect(() => {
+    if (loading) return;
+    const handle = setTimeout(() => {
+      const snapshot = {
+        title: (document.querySelector("input[name='title']") || {}).value,
+        status: (document.querySelector("select[name='status']") || {}).value || "draft",
+        excerpt: (document.querySelector("textarea[name='excerpt']") || {}).value || "",
+        content,
+        categories: selectedCategories,
+        tags,
+        savedAt: new Date().toISOString()
+      };
+      localStorage.setItem(draftKey, JSON.stringify(snapshot));
+      setDraftSavedAt(snapshot.savedAt);
+    }, 1200);
+    return () => clearTimeout(handle);
+  }, [content, selectedCategories, tags, draftKey, loading]);
+
+  const toggleCategory = (idToToggle) => {
+    setSelectedCategories((prev) =>
+      prev.includes(idToToggle) ? prev.filter((id) => id !== idToToggle) : [...prev, idToToggle]
+    );
+  };
+
+  const handleAddTag = (evt) => {
+    evt.preventDefault();
+    const input = evt.currentTarget.elements.tag;
+    const value = input.value.trim();
+    if (!value || tags.includes(value)) return;
+    setTags((prev) => [...prev, value]);
+    input.value = "";
+  };
+
+  const removeTag = (tagToRemove) => {
+    setTags((prev) => prev.filter((t) => t !== tagToRemove));
+  };
 
   const onSubmit = async (data) => {
     if (!content || content === "<p><br></p>") {
@@ -68,7 +136,7 @@ export function PostEditorPage() {
     }
     setError("");
     try {
-      const payload = { ...data, content };
+      const payload = { ...data, content, categories: selectedCategories, tags };
       if (isEdit) {
         await api.patch(`/posts/${id}`, payload);
         notify("Post updated", "success");
@@ -76,6 +144,7 @@ export function PostEditorPage() {
         await api.post("/posts", payload);
         notify("Post created", "success");
       }
+      localStorage.removeItem(draftKey);
       navigate("/dashboard/posts");
     } catch (e) {
       setError(e?.response?.data?.message || "Failed to save post");
@@ -84,7 +153,7 @@ export function PostEditorPage() {
   };
 
   return (
-    <div style={{ display: "grid", gap: 16 }}>
+    <div className="app-page" style={{ display: "grid", gap: 16 }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center" }}>
         <div>
           <h2 style={{ marginBottom: 4 }}>{isEdit ? "Edit post" : "New post"}</h2>
@@ -102,11 +171,16 @@ export function PostEditorPage() {
             cursor: "pointer"
           }}
         >
-          {previewMode ? "Edit mode" : "Preview"}
+          {previewMode ? "Hide preview" : "Show preview"}
         </button>
       </div>
 
-      {loading && <Spinner label="Loading post..." />}
+      {loading && (
+        <>
+          <Spinner label="Loading post..." />
+          <Skeleton height={120} />
+        </>
+      )}
       <ErrorBanner message={error} />
 
       {!loading && (
@@ -143,32 +217,96 @@ export function PostEditorPage() {
             </label>
           </div>
 
-          <div style={{ display: "grid", gap: 6 }}>
-            <span>Content</span>
+          <div style={{ display: "flex", gap: 16, alignItems: "flex-start", flexWrap: "wrap" }}>
+            <div style={{ flex: 2, minWidth: 260, display: "grid", gap: 6 }}>
+              <span>Content</span>
+              <RichTextEditor value={content} onChange={setContent} />
+              {draftSavedAt && (
+                <small style={{ color: "#64748b" }}>
+                  Draft saved {new Date(draftSavedAt).toLocaleTimeString()}
+                </small>
+              )}
+            </div>
             {!previewMode && (
-              <ReactQuill
-                value={content}
-                onChange={setContent}
-                theme="snow"
-                style={{
-                  background: "white",
-                  borderRadius: 10,
-                  border: "1px solid #cbd5e1"
-                }}
-              />
-            )}
-            {previewMode && (
               <div
                 style={{
-                  minHeight: 160,
-                  padding: 12,
-                  borderRadius: 10,
-                  border: "1px solid #cbd5e1",
-                  background: "white"
+                  flex: 1,
+                  minWidth: 240,
+                  display: "grid",
+                  gap: 8
                 }}
-                dangerouslySetInnerHTML={{ __html: content || "<p><em>Nothing to preview yet.</em></p>" }}
-              />
+              >
+                <span>Live preview</span>
+                {content ? (
+                  <div
+                    style={{
+                      minHeight: 160,
+                      padding: 12,
+                      borderRadius: 10,
+                      border: "1px solid #cbd5e1",
+                      background: "white",
+                      maxHeight: 420,
+                      overflow: "auto"
+                    }}
+                    dangerouslySetInnerHTML={{ __html: content }}
+                  />
+                ) : (
+                  <EmptyState title="Nothing to preview yet" description="Start typing to see a live preview." />
+                )}
+              </div>
             )}
+          </div>
+
+          <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
+            <div style={{ flex: 1, minWidth: 220 }}>
+              <span style={{ display: "block", marginBottom: 4 }}>Categories</span>
+              {categories.length === 0 && (
+                <small style={{ color: "#64748b" }}>No categories yet. Create some in the dashboard.</small>
+              )}
+              <div style={{ display: "grid", gap: 4 }}>
+                {categories.map((cat) => (
+                  <label key={cat._id} style={{ fontSize: 13, display: "flex", gap: 6, alignItems: "center" }}>
+                    <input
+                      type="checkbox"
+                      checked={selectedCategories.includes(cat._id)}
+                      onChange={() => toggleCategory(cat._id)}
+                    />
+                    <span>{cat.name}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div style={{ flex: 1, minWidth: 220 }}>
+              <span style={{ display: "block", marginBottom: 4 }}>Tags</span>
+              <form onSubmit={handleAddTag} style={{ display: "flex", gap: 6, marginBottom: 6 }}>
+                <input
+                  name="tag"
+                  placeholder="Add tag and press Enter"
+                  style={{ flex: 1, padding: 8, borderRadius: 999, border: "1px solid #cbd5e1", fontSize: 13 }}
+                />
+              </form>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                {tags.map((tag) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => removeTag(tag)}
+                    style={{
+                      padding: "4px 8px",
+                      borderRadius: 999,
+                      border: "1px solid #cbd5e1",
+                      background: "white",
+                      fontSize: 12,
+                      cursor: "pointer"
+                    }}
+                  >
+                    {tag} ×
+                  </button>
+                ))}
+                {tags.length === 0 && <small style={{ color: "#64748b" }}>No tags yet.</small>}
+              </div>
+            </div>
           </div>
 
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>

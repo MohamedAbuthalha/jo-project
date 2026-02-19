@@ -2,6 +2,7 @@ import React from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { ROLES } from "../lib/roles";
+import { ThemeToggle } from "../components/ThemeToggle";
 
 export function DashboardLayout() {
   const { user, logout } = useAuth();
@@ -16,7 +17,10 @@ export function DashboardLayout() {
   const isEditor = user?.role === ROLES.EDITOR;
 
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "220px 1fr", minHeight: "100vh", background: "#f8fafc" }}>
+    <div
+      className="app-page"
+      style={{ display: "grid", gridTemplateColumns: "220px 1fr", minHeight: "100vh", background: "var(--bg)" }}
+    >
       <aside
         style={{
           padding: 18,
@@ -28,11 +32,12 @@ export function DashboardLayout() {
           gap: 18
         }}
       >
-        <div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <Link to="/dashboard" style={{ color: "white", textDecoration: "none", fontWeight: 600, fontSize: 18 }}>
             MERN CMS
           </Link>
           <div style={{ fontSize: 13, color: "#cbd5f5", marginTop: 4 }}>{user?.role?.toUpperCase()}</div>
+          <ThemeToggle />
         </div>
 
         <nav style={{ display: "grid", gap: 8, fontSize: 14 }}>

@@ -2,7 +2,7 @@ import React from "react";
 import { Navigate, Outlet } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 
-export function ProtectedRoute({ roles }) {
+export function ProtectedRoute({ roles, children }) {
   const { isAuthenticated, user } = useAuth();
 
   if (!isAuthenticated) {
@@ -13,6 +13,7 @@ export function ProtectedRoute({ roles }) {
     return <Navigate to="/unauthorized" replace />;
   }
 
+  if (children) return children;
   return <Outlet />;
 }
 

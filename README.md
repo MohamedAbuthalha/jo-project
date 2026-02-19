@@ -271,3 +271,8 @@ DELIVERABLES
 Follow modern React best practices, clean state management, and maintain scalability.
 
 Do not break existing backend API contracts.
+
+
+admin
+mohamedabu
+mohamedabu123

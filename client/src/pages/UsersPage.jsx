@@ -3,6 +3,7 @@ import { api } from "../lib/api";
 import { Spinner } from "../components/Spinner";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { useNotification } from "../contexts/NotificationContext";
+import { Pagination } from "../components/Pagination";
 import { ROLES } from "../lib/roles";
 
 export function UsersPage() {
@@ -107,40 +108,12 @@ export function UsersPage() {
         </div>
       )}
 
-      {pagination && pagination.totalPages > 1 && (
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, fontSize: 13 }}>
-          <button
-            type="button"
-            disabled={page <= 1}
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
-            style={{
-              padding: "6px 10px",
-              borderRadius: 999,
-              border: "1px solid #cbd5e1",
-              background: page <= 1 ? "#e5e7eb" : "white",
-              cursor: page <= 1 ? "not-allowed" : "pointer"
-            }}
-          >
-            Previous
-          </button>
-          <div style={{ alignSelf: "center", color: "#64748b" }}>
-            Page {pagination.page} of {pagination.totalPages}
-          </div>
-          <button
-            type="button"
-            disabled={page >= pagination.totalPages}
-            onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}
-            style={{
-              padding: "6px 10px",
-              borderRadius: 999,
-              border: "1px solid #cbd5e1",
-              background: page >= pagination.totalPages ? "#e5e7eb" : "white",
-              cursor: page >= pagination.totalPages ? "not-allowed" : "pointer"
-            }}
-          >
-            Next
-          </button>
-        </div>
+      {pagination && (
+        <Pagination
+          page={pagination.page}
+          totalPages={pagination.totalPages}
+          onPageChange={(next) => setPage(next)}
+        />
       )}
     </div>
   );

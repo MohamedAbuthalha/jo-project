@@ -17,6 +17,10 @@ const buildPostQuery = (query, forPublic = false, currentUser) => {
     filter.categories = query.category;
   }
 
+  if (query.tag) {
+    filter.tags = query.tag;
+  }
+
   if (query.author) {
     filter.author = query.author;
   }

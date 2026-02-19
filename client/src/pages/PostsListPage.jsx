@@ -3,6 +3,8 @@ import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../lib/api";
 import { Spinner } from "../components/Spinner";
 import { ErrorBanner } from "../components/ErrorBanner";
+import { Pagination } from "../components/Pagination";
+import { EmptyState } from "../components/EmptyState";
 
 export function PostsListPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -111,17 +113,28 @@ export function PostsListPage() {
       {loading && <Spinner label="Loading posts..." />}
 
       {!loading && data.items.length === 0 && !error && (
-        <div
-          style={{
-            padding: 20,
-            borderRadius: 16,
-            border: "1px dashed #cbd5e1",
-            background: "white",
-            color: "#64748b"
-          }}
-        >
-          No posts found. Try adjusting your search or create a new post.
-        </div>
+        <EmptyState
+          title="No posts found"
+          description="Try adjusting your search or create a new post."
+          action={
+            <Link
+              to="/dashboard/posts/new"
+              style={{
+                display: "inline-block",
+                marginTop: 8,
+                padding: "6px 12px",
+                borderRadius: 999,
+                border: "1px solid #0f172a",
+                background: "#0f172a",
+                color: "white",
+                fontSize: 14,
+                textDecoration: "none"
+              }}
+            >
+              New post
+            </Link>
+          }
+        />
       )}
 
       {!loading && data.items.length > 0 && (
@@ -186,40 +199,12 @@ export function PostsListPage() {
         </div>
       )}
 
-      {data.pagination && data.pagination.totalPages > 1 && (
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 8, fontSize: 13 }}>
-          <button
-            type="button"
-            disabled={page <= 1}
-            onClick={() => onPageChange(page - 1)}
-            style={{
-              padding: "6px 10px",
-              borderRadius: 999,
-              border: "1px solid #cbd5e1",
-              background: page <= 1 ? "#e5e7eb" : "white",
-              cursor: page <= 1 ? "not-allowed" : "pointer"
-            }}
-          >
-            Previous
-          </button>
-          <div style={{ alignSelf: "center", color: "#64748b" }}>
-            Page {data.pagination.page} of {data.pagination.totalPages}
-          </div>
-          <button
-            type="button"
-            disabled={page >= data.pagination.totalPages}
-            onClick={() => onPageChange(page + 1)}
-            style={{
-              padding: "6px 10px",
-              borderRadius: 999,
-              border: "1px solid #cbd5e1",
-              background: page >= data.pagination.totalPages ? "#e5e7eb" : "white",
-              cursor: page >= data.pagination.totalPages ? "not-allowed" : "pointer"
-            }}
-          >
-            Next
-          </button>
-        </div>
+      {data.pagination && (
+        <Pagination
+          page={data.pagination.page}
+          totalPages={data.pagination.totalPages}
+          onPageChange={onPageChange}
+        />
       )}
     </div>
   );
